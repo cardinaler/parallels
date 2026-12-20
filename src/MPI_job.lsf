@@ -1,0 +1,20 @@
+#!/bin/bash -l
+#BSUB -J mpi
+#BSUB -W 00:15
+#BSUB -o "mpi.%J.out"
+#BSUB -e "mpi.%J.err"
+
+# Размеры сетки задаются при отправке задания из src. Один слот на процесс.
+set -eo pipefail
+cd -- "${LS_SUBCWD:?Запустите задание через bsub из src}"
+if type module >/dev/null 2>&1; then
+    module load SpectrumMPI
+else
+    source /polusfs/setenv/setup.SMPI
+fi
+set -u
+P=${LSB_DJOB_NUMPROC:?Укажите число процессов с помощью bsub -n}
+M=${GRID_M:?Укажите GRID_M при отправке задания}
+N=${GRID_N:?Укажите GRID_N при отправке задания}
+export OMP_NUM_THREADS=1
+mpiexec -np "$P" ./prog_mpi "$M" "$N"

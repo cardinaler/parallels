@@ -1,0 +1,27 @@
+#!/bin/bash -l
+#BSUB -J mpi_large_p20
+#BSUB -n 20
+#BSUB -W 00:15
+#BSUB -R "span[hosts=1] affinity[core(1)]"
+#BSUB -o "mpi_large_p20.%J.out"
+#BSUB -e "mpi_large_p20.%J.err"
+
+# Из result/cpu_timings: bsub < ../../scripts_cuda/MPI_large.lsf
+set -eo pipefail
+: "${LSB_JOBID:?Запустите задание через bsub}"
+if [[ -r /polusfs/setenv/setup.SMPI ]]; then
+    source /polusfs/setenv/setup.SMPI
+else
+    module load SpectrumMPI
+fi
+set -u
+cd -- "${LS_SUBCWD:-$PWD}"
+exe=../../build_cuda/prog_mpi
+if [[ ! -x $exe ]]; then
+    echo "Не найден $exe. Соберите src_cuda/main_mpi.cpp и проверьте каталог запуска." >&2
+    exit 1
+fi
+
+export OMP_NUM_THREADS=1
+echo "Узел $(hostname), MPI: 20 процессов"
+mpiexec -np 20 --report-bindings "$exe" 15280 22920 - 10

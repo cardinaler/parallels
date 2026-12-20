@@ -1,0 +1,15 @@
+#!/bin/bash -l
+#BSUB -J hybrid_400x600_p2_t8_check
+#BSUB -n 2
+#BSUB -W 00:15
+#BSUB -R "span[hosts=1] affinity[core(8)]"
+#BSUB -o "hybrid_check.%J.out"
+#BSUB -e "hybrid_check.%J.err"
+
+# Сохранение решения для поузлового сравнения, из result/check.
+set -eo pipefail
+source /polusfs/setenv/setup.SMPI
+cd -- "${LS_SUBCWD:-$PWD}"
+export OMP_NUM_THREADS=8
+export OMP_DYNAMIC=FALSE
+mpiexec -np 2 --report-bindings ../../build/prog_hybrid 400 600 res_hybrid.txt

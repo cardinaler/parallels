@@ -175,12 +175,16 @@ void init_Q_B(Matrix &Q, Matrix &B, const Domain &d)
 void exchange(Matrix &w, const Domain &d, MPI_Datatype column, MPI_Comm comm)
 {
     int nx = d.x.count, ny = d.y.count;
+    // Тег 0: свою левую границу отправляем влево, справа получаем в правый halo.
     MPI_Sendrecv(&w[1][1], ny, MPI_DOUBLE, d.xm, 0,
                  &w[nx + 1][1], ny, MPI_DOUBLE, d.xp, 0, comm, MPI_STATUS_IGNORE);
+    // Тег 1: свою правую границу отправляем вправо, слева получаем в левый halo.
     MPI_Sendrecv(&w[nx][1], ny, MPI_DOUBLE, d.xp, 1,
                  &w[0][1], ny, MPI_DOUBLE, d.xm, 1, comm, MPI_STATUS_IGNORE);
+    // Тег 2: свою нижнюю границу отправляем вниз, сверху получаем в верхний halo.
     MPI_Sendrecv(&w[1][1], 1, column, d.ym, 2,
                  &w[1][ny + 1], 1, column, d.yp, 2, comm, MPI_STATUS_IGNORE);
+    // Тег 3: свою верхнюю границу отправляем вверх, снизу получаем в нижний halo.
     MPI_Sendrecv(&w[1][ny], 1, column, d.yp, 3,
                  &w[1][0], 1, column, d.ym, 3, comm, MPI_STATUS_IGNORE);
 }

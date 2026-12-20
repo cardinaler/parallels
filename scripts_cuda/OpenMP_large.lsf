@@ -1,0 +1,24 @@
+#!/bin/bash -l
+#BSUB -J openmp_large_t20
+#BSUB -n 1
+#BSUB -W 00:15
+#BSUB -R "span[hosts=1] affinity[core(20)]"
+#BSUB -o "openmp_large_t20.%J.out"
+#BSUB -e "openmp_large_t20.%J.err"
+
+# Из result/cpu_timings: bsub < ../../scripts_cuda/OpenMP_large.lsf
+set -euo pipefail
+: "${LSB_JOBID:?Запустите задание через bsub}"
+cd -- "${LS_SUBCWD:-$PWD}"
+exe=../../build_cuda/prog_openmp
+if [[ ! -x $exe ]]; then
+    echo "Не найден $exe. Соберите src_cuda/main_openmp.cpp и проверьте каталог запуска." >&2
+    exit 1
+fi
+
+export OMP_NUM_THREADS=20
+export OMP_DYNAMIC=FALSE
+export OMP_PLACES=cores
+export OMP_PROC_BIND=spread
+echo "Узел $(hostname), OpenMP: $OMP_NUM_THREADS нитей"
+"$exe" "$OMP_NUM_THREADS" 15280 22920 - 10

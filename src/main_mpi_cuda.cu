@@ -1,3 +1,11 @@
+// MPI + CUDA: один процесс на одну GPU, C++11, CUDA 9.1+.
+// Сборка из корня: make -C src ARCH=sm_60 HOST_COMP=mpicc
+// Внутри задания LSF с выделенными GPU:
+//   mpiexec -np 2 ./build/prog_mpi_cuda 800 1200 result_gpu.txt
+//   mpiexec -np 1 ./build/prog_mpi_cuda --memory-fraction 0.8 --max-seconds 180
+// Полная справка: ./build/prog_mpi_cuda --help
+// cuBLAS/cuSPARSE, shared memory, double atomicAdd не используются.
+
 #define OMPI_SKIP_MPICXX 1
 #define MPICH_SKIP_MPICXX 1
 #include <mpi.h>

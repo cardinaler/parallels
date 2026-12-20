@@ -1,0 +1,27 @@
+#!/bin/bash -l
+#BSUB -J mpi_cuda_large_p1
+#BSUB -n 1
+#BSUB -W 00:15
+#BSUB -R "span[hosts=1]"
+#BSUB -gpu "num=1:mode=exclusive_process"
+#BSUB -o "cuda_large_p1.%J.out"
+#BSUB -e "cuda_large_p1.%J.err"
+
+# Из каталога result/mpi_cuda выполнить bsub < ../../scripts/MPI_CUDA_large_1gpu.lsf
+set -eo pipefail
+: "${LSB_JOBID:?Запустите задание через bsub}"
+if [[ -r /polusfs/setenv/setup.SMPI ]]; then
+    source /polusfs/setenv/setup.SMPI
+else
+    module load SpectrumMPI
+fi
+
+cd -- "${LS_SUBCWD:-$PWD}"
+if [[ ! -x ../../build/prog_mpi_cuda ]]; then
+    echo "Проверьте сборку build/prog_mpi_cuda и каталог отправки result/mpi_cuda." >&2
+    exit 1
+fi
+
+mpiexec -np 1 ../../build/prog_mpi_cuda 15280 22920 \
+    --benchmark --max-iters 10 \
+    --timings "times_gpu1_large_k10.${LSB_JOBID}.csv"

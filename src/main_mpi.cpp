@@ -11,9 +11,9 @@
 
 using namespace std;
 
-// Сборка: mpicxx -O2 -std=c++11 main_mpi.cpp -o prog_mpi
+// dims = {число рядов по y, число столбцов по x}.
 // coords = {ряд сверху вниз, столбец слева направо}; rank = ряд * dims[1] + столбец.
-// Например, dims = {2, 4}: сверху ранги 0, 1, 2, 3; снизу — 4, 5, 6, 7.
+// dims = {2, 4}: сверху ранги 0, 1, 2, 3; снизу — 4, 5, 6, 7.
 double A1 = -0.1, B1 = 1.1, A2 = -1.1, B2 = 1.1;
 int M = 400, N = 600;
 double h1, h2, eps;
@@ -21,7 +21,7 @@ const double delta = 1e-6;
 
 // В w[i][j] индекс i растет вправо по x, индекс j — вверх по y.
 // Элементы с фиксированным i лежат подряд: на плоскости это вертикальная линия.
-// Индексы 1..nx, 1..ny — собственные неизвестные, крайние слои — halo.
+// Индексы 1..nx, 1..ny — собственные неизвестные
 struct Matrix
 {
     int ny;
@@ -35,8 +35,8 @@ struct Matrix
 
 struct AxisBlock
 {
-    int begin, cells; // Геометрический домен: узлы begin..begin+cells включительно.
-    int first, count; // Собственные внутренние узлы: first..first+count-1.
+    int begin, cells;
+    int first, count;
 };
 
 AxisBlock split_axis(int intervals, int parts, int coord)
@@ -47,8 +47,7 @@ AxisBlock split_axis(int intervals, int parts, int coord)
     block.begin = coord * base + min(coord, remainder);
     block.cells = base + (coord < remainder ? 1 : 0);
     block.first = max(1, block.begin);
-    // Общий узел принадлежит домену со стороны роста координаты (справа или сверху).
-    // Внешние границы не являются неизвестными.
+
     block.count = block.begin + block.cells - block.first;
     return block;
 }
@@ -61,13 +60,9 @@ bool choose_process_grid(int processes, int dims[2])
         if (processes % px != 0)
             continue;
         int py = processes / px;
-        if (px >= M || py >= N) // Каждый процесс должен иметь внутренние узлы.
+        if (px >= M || py >= N)
             continue;
 
-        // Делим M и N интервалов, включая общие границы в оба домена.
-        // Число узлов домена = число интервалов + 1; размеры отличаются не более чем на 1.
-        // Например, 80 x 80 на двух процессах: домены по 81 x 41 узлу.
-        // Общие узлы вычисляются одним владельцем и передаются соседу через halo.
         int min_x = M / px + 1, max_x = min_x + (M % px != 0);
         int min_y = N / py + 1, max_y = min_y + (N % py != 0);
         if (2LL * min_x < max_y || max_x > 2LL * min_y)
@@ -96,7 +91,6 @@ bool I(double x, double y)
     return (y * y < x) && (x < 1);
 }
 
-// Геометрия и формулы S, Q, B сохранены из main_forward.cpp.
 double S(int i, int j)
 {
     double xa = A1 + i * h1 - h1 / 2;
@@ -139,8 +133,7 @@ double phi(double x, double y)
 
 double A(const Matrix &w, const Matrix &Q, int i, int j)
 {
-    double p1 = -(w[i + 1][j] - 2 * w[i][j] + w[i - 1][j]) / (h1 * h1)
-                - (w[i][j + 1] - 2 * w[i][j] + w[i][j - 1]) / (h2 * h2);
+    double p1 = -(w[i + 1][j] - 2 * w[i][j] + w[i - 1][j]) / (h1 * h1) - (w[i][j + 1] - 2 * w[i][j] + w[i][j - 1]) / (h2 * h2);
     double p2 = Q[i][j] * w[i][j];
     return p1 + p2;
 }
@@ -158,8 +151,6 @@ void init_Q_B(Matrix &Q, Matrix &B, const Domain &d)
             Q[i][j] = (1 / (h1 * h2)) * (h1 * h2 - S(gi, gj)) / (eps * eps);
             B[i][j] = 1 + Q[i][j] * phi(x_i, y_j);
 
-            // Условия на внешней границе перенесены в B, как в последовательном коде.
-            // Поэтому внешние halo w и p остаются нулевыми, а не равными phi.
             if (gi == 1)
                 B[i][j] += phi(A1, y_j) / (h1 * h1);
             if (gj == 1)
@@ -175,12 +166,16 @@ void init_Q_B(Matrix &Q, Matrix &B, const Domain &d)
 void exchange(Matrix &w, const Domain &d, MPI_Datatype column, MPI_Comm comm)
 {
     int nx = d.x.count, ny = d.y.count;
+    // Тег 0: свою левую границу отправляем влево, справа получаем в правый halo.
     MPI_Sendrecv(&w[1][1], ny, MPI_DOUBLE, d.xm, 0,
                  &w[nx + 1][1], ny, MPI_DOUBLE, d.xp, 0, comm, MPI_STATUS_IGNORE);
+    // Тег 1: свою правую границу отправляем вправо, слева получаем в левый halo.
     MPI_Sendrecv(&w[nx][1], ny, MPI_DOUBLE, d.xp, 1,
                  &w[0][1], ny, MPI_DOUBLE, d.xm, 1, comm, MPI_STATUS_IGNORE);
+    // Тег 2: свою нижнюю границу отправляем вниз, сверху получаем в верхний halo.
     MPI_Sendrecv(&w[1][1], 1, column, d.ym, 2,
                  &w[1][ny + 1], 1, column, d.yp, 2, comm, MPI_STATUS_IGNORE);
+    // Тег 3: свою верхнюю границу отправляем вверх, снизу получаем в нижний halo.
     MPI_Sendrecv(&w[1][ny], 1, column, d.yp, 3,
                  &w[1][0], 1, column, d.ym, 3, comm, MPI_STATUS_IGNORE);
 }
@@ -237,14 +232,12 @@ void save_res(const Matrix &w, const Domain &d, const int dims[2],
             AxisBlock y = split_axis(N, dims[0], dims[0] - 1 - coords[0]);
             for (int i = 0; i < x.count; ++i)
                 for (int j = 0; j < y.count; ++j)
-                    full[size_t(x.first + i - 1) * (N - 1) + y.first + j - 1]
-                        = packed[size_t(offsets[r]) + size_t(i) * y.count + j];
+                    full[size_t(x.first + i - 1) * (N - 1) + y.first + j - 1] = packed[size_t(offsets[r]) + size_t(i) * y.count + j];
         }
 
         ofstream out(filename);
         if (!out)
             throw runtime_error("Не удалось открыть файл результата: " + filename);
-        // Формат как в main_forward.cpp: (M-1) строк по (N-1) значений.
         out << setprecision(17);
         for (int i = 0; i < M - 1; ++i)
         {
@@ -284,9 +277,6 @@ int run(int argc, char *argv[])
         M = parse_grid_size(argv[1]);
         N = parse_grid_size(argv[2]);
     }
-    // MPI_Gatherv использует счетчики и смещения типа int.
-    if (1LL * (M - 1) * (N - 1) > numeric_limits<int>::max())
-        throw invalid_argument("Сетка слишком большая для счетчиков MPI_Gatherv.");
     h1 = (B1 - A1) / M;
     h2 = (B2 - A2) / N;
     eps = max(h1, h2) * max(h1, h2);
@@ -339,7 +329,7 @@ int run(int argc, char *argv[])
         double q2 = global_sum(q2_local, comm);
         if (!isfinite(q2) || q2 < 0)
             throw runtime_error("Некорректное скалярное произведение (z, r).");
-        if (q2 == 0) // Точное решение: не допускаем деления 0/0.
+        if (q2 == 0)
         {
             loss = 0;
             break;
@@ -372,8 +362,6 @@ int run(int argc, char *argv[])
                 w[i][j] = w[i][j] + alpha * p[i][j];
                 loss_local += h1 * h2 * (alpha * p[i][j]) * (alpha * p[i][j]);
             }
-        // Критерий из main_forward.cpp: ||w^(k+1) - w^k||_E <= delta.
-        // В глобальную норму входят только собственные узлы, без halo.
         loss = sqrt(global_sum(loss_local, comm));
         if (!isfinite(loss))
             throw runtime_error("Норма изменения решения не является конечным числом.");
@@ -396,7 +384,6 @@ int run(int argc, char *argv[])
         cout << "Время выполнения: " << elapsed << " сек.\n";
         cout << "Число итераций: " << cnt << '\n';
     }
-    // Сборка полного решения нужна только при сохранении и не входит в замер времени.
     if (argc == 4)
         save_res(w, d, dims, comm, argv[3]);
     MPI_Type_free(&column);

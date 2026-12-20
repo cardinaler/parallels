@@ -1,0 +1,14 @@
+#!/bin/bash -l
+#BSUB -J mpi_400x600_p16_check
+#BSUB -n 16
+#BSUB -W 00:15
+#BSUB -R "span[hosts=1]"
+#BSUB -o "mpi_check.%J.out"
+#BSUB -e "mpi_check.%J.err"
+
+# Сохранение решения для поузлового сравнения, из result/check.
+set -eo pipefail
+source /polusfs/setenv/setup.SMPI
+cd -- "${LS_SUBCWD:-$PWD}"
+export OMP_NUM_THREADS=1
+mpiexec -np 16 ../../src/prog_mpi 400 600 res_mpi.txt

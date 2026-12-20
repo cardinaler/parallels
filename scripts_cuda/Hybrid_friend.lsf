@@ -1,0 +1,35 @@
+#!/bin/bash -l
+#BSUB -J hybrid_friend_p20_t8
+#BSUB -n 20
+#BSUB -R "span[hosts=1]"
+#BSUB -R "affinity[core(1)]"
+#BSUB -q short
+#BSUB -W 00:15
+#BSUB -o "hybrid_friend_p20_t8.%J.out"
+#BSUB -e "hybrid_friend_p20_t8.%J.err"
+
+# Из result/cpu_timings: bsub < ../../scripts_cuda/Hybrid_friend.lsf
+set -eo pipefail
+: "${LSB_JOBID:?Запустите задание через bsub}"
+if type module >/dev/null 2>&1; then
+    module load SpectrumMPI
+else
+    source /polusfs/setenv/setup.SMPI
+fi
+set -u
+cd -- "${LS_SUBCWD:-$PWD}"
+exe=../../build_cuda/prog_hybrid
+if [[ ! -x $exe ]]; then
+    echo "Не найден $exe. Проверьте сборку из src_cuda и каталог запуска." >&2
+    exit 1
+fi
+
+# Исключаем настройки привязки, унаследованные от предыдущих экспериментов.
+unset OMP_PLACES OMP_PROC_BIND GOMP_CPU_AFFINITY
+export OMP_NUM_THREADS=8
+echo "Узел $(hostname), MPI: 20 процессов, OpenMP: $OMP_NUM_THREADS нитей на процесс"
+echo "OMP_DYNAMIC=${OMP_DYNAMIC:-default}, OMP_WAIT_POLICY=${OMP_WAIT_POLICY:-default}"
+if command -v lscpu >/dev/null; then
+    LC_ALL=C lscpu | grep -E 'Thread\(s\) per core|Core\(s\) per socket|Socket\(s\)' || true
+fi
+mpiexec --bind-to core --report-bindings -np 20 "$exe" 15280 22920 - 10

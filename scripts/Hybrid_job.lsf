@@ -1,0 +1,21 @@
+#!/bin/bash -l
+#BSUB -J hybrid
+#BSUB -W 00:15
+#BSUB -o "hybrid.%J.out"
+#BSUB -e "hybrid.%J.err"
+
+# Из result/hybrid. Параметр bsub -n задаёт число MPI-процессов.
+set -eo pipefail
+cd -- "${LS_SUBCWD:?Запустите задание через bsub из result/hybrid}"
+if [[ -r /polusfs/setenv/setup.SMPI ]]; then
+    source /polusfs/setenv/setup.SMPI
+else
+    module load SpectrumMPI
+fi
+set -u
+P=${LSB_DJOB_NUMPROC:?Укажите число процессов с помощью bsub -n}
+M=${GRID_M:?Укажите GRID_M при отправке задания}
+N=${GRID_N:?Укажите GRID_N при отправке задания}
+export OMP_NUM_THREADS="${HYBRID_THREADS:?Укажите HYBRID_THREADS при отправке задания}"
+export OMP_DYNAMIC=FALSE
+mpiexec -np "$P" --report-bindings ../../build/prog_hybrid "$M" "$N"
